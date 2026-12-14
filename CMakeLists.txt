@@ -35,7 +35,13 @@ endif()
 find_package(OpenMP REQUIRED Fortran)
 
 if(M3D_v2_USE_JSON)
-    find_package(jsonfortran-gnu REQUIRED CONFIG)
+    if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+        find_package(jsonfortran-gnu REQUIRED CONFIG)
+	et(JSON_FORTRAN_TARGET jsonfortran-gnu::jsonfortran-static)
+    elseif(CMAKE_Fortran_COMPILER_ID STREQUAL "NVHPC")
+    	find_package(jsonfortran-nvhpc REQUIRED CONFIG)
+	set(JSON_FORTRAN_TARGET jsonfortran-nvhpc::jsonfortran-static)
+    endif()
 endif()
 
 if(M3D_v2_USE_HDF5)
@@ -141,11 +147,13 @@ target_link_libraries(M3D_v2.exe PRIVATE
     OpenMP::OpenMP_Fortran
 )
 
-target_link_options(M3D_v2.exe PRIVATE
-    "-foffload-options=-lm"
+if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+    target_link_options(M3D_v2.exe PRIVATE
+        "-foffload-options=-lm"
     )
+endif()
 if(M3D_v2_USE_JSON)
-    target_link_libraries(M3D_v2.exe PRIVATE jsonfortran-gnu::jsonfortran-static)
+    target_link_libraries(M3D_v2.exe PRIVATE ${JSON_FORTRAN_TARGET})
 endif()
 
 if(M3D_v2_USE_HDF5)
@@ -194,7 +202,7 @@ if(M3D_v2_BUILD_TESTS)
 
     if(M3D_v2_USE_JSON)
         target_link_libraries(M3D_v2-tests.exe PRIVATE
-            jsonfortran-gnu::jsonfortran-static
+           ${JSON_FORTRAN_TARGET}
         )
     endif()
 

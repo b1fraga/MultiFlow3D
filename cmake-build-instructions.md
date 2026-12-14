@@ -11,9 +11,8 @@ First you need to git clone the repository and its submodule using
 (replace branch_name with the name of the branch your interesting in building)
 
 ```
-git clone --recurse-submodules git@github.com:b1fraga/MultiFlow3D.git
+git clone --recurse-submodules --branch branch_name git@github.com:b1fraga/MultiFlow3D.git
 cd ./MultiFlow3D
-git checkout branch_name
 ```
 
 To build MultiFlow3D you need json-fortran for input, hdf5 for output
