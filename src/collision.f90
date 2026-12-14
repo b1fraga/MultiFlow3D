@@ -1,35 +1,40 @@
-!======================================================================!
-!                  LAGRANGIAN PARTICLE TRACKING                        !
-!----------------------------------------------------------------------!
-!                         Boyang Chen                                  !
-!                         Bruño Fraga                                  !
-!                Uni of Birmingham 2018-2025                           !
-!======================================================================!
-!######################################################################!
+  !======================================================================!
+  !                  LAGRANGIAN PARTICLE TRACKING                        !
+  !----------------------------------------------------------------------!
+  !                         Boyang Chen                                  !
+  !                         Bruño Fraga                                  !
+  !                Uni of Birmingham 2018-2025                           !
+  !======================================================================!
+  !######################################################################!
 module multiflow3d_collison
   use, intrinsic :: iso_fortran_env, only: dp => real64
-  use omp_lib
 
   implicit none
   private
 
   public :: collision_particle, collision_walls
 
-  !$omp declare target (collision_particle, collision_walls)
+  ! Both routines are called per particle from the particle_tracking target
+  ! region. Each requests its device version with its own "omp declare
+  ! target" directive (replaces the module-level list).
+  ! Device rules: no I/O, MPI, ALLOCATE or SAVEd locals - and an
+  ! initialiser in a declaration (real :: x = 0.) implies SAVE.
 
 contains
 
- subroutine collision_particle(l,xpg_loc,ypg_loc,zpg_loc,vopg_loc, wopg_loc,rhopg_loc,&
-                                xp_loc,yp_loc,zp_loc,uop_loc,vop_loc, wop_loc,id,rhop_loc, &
-                                dp_loc,up_pt,vp_pt,wp_pt,np_loc,npg_loc,uopg_loc,dpg_loc,k_n,dt,nbp,&
-                                dom_id)
-  !  Soft-sphere collision model                                       !
-  !!###################################################################!
+  subroutine collision_particle(l,xpg_loc,ypg_loc,zpg_loc,vopg_loc, wopg_loc,rhopg_loc,&
+       xp_loc,yp_loc,zp_loc,uop_loc,vop_loc, wop_loc,id,rhop_loc, &
+       dp_loc,up_pt,vp_pt,wp_pt,np_loc,npg_loc,uopg_loc,dpg_loc,k_n,dt,nbp,&
+       dom_id)
+    !  Soft-sphere collision model                                       !
+    !!###################################################################!
+    !$omp declare target
 
-    real(dp), dimension(:),intent(inout):: xpg_loc,ypg_loc,zpg_loc, &
-                                           vopg_loc, wopg_loc,rhopg_loc,dpg_loc,uopg_loc
+    ! ghost-particle arrays are only read (and only mapped "to")
+    real(dp), dimension(:),intent(in):: xpg_loc,ypg_loc,zpg_loc, &
+         vopg_loc, wopg_loc,rhopg_loc,dpg_loc,uopg_loc
     real(dp), dimension(:),intent(in):: xp_loc,yp_loc,zp_loc,&
-                                           uop_loc,vop_loc, wop_loc
+         uop_loc,vop_loc, wop_loc
     integer,dimension(:),intent(in)::  id
     real(dp), dimension(:),intent(in):: rhop_loc
     real(dp) ,intent(in):: dt
@@ -66,7 +71,7 @@ contains
     e_col=1.0d0
     mp=rhop_loc(l)*(4.0_dp/3.0_dp)*3.1416_dp*(0.5_dp*dp_loc(l))**3
     theta_col=-2*log(e_col)*(mp*k_n)**0.5_dp/ &
-              (3.1416_dp**2.0_dp+(log(e_col))**2.0_dp)
+         (3.1416_dp**2.0_dp+(log(e_col))**2.0_dp)
 
     tot_np = np_loc+npg_loc
 
@@ -128,34 +133,36 @@ contains
              if ((dis_xyz/=0.0d0).and.(dis_xyz<(dis_dd+lambda_p))) then          !
 
                 dif1_uvw = up_sv*dis_x/dis_xyz+vp_sv*dis_y/dis_xyz &
-                           +wp_sv*dis_z/dis_xyz
+                     +wp_sv*dis_z/dis_xyz
                 dif2_uvw = upg_sv*dis_x/dis_xyz+vpg_sv*dis_y/dis_xyz &
-                           +wpg_sv*dis_z/dis_xyz
+                     +wpg_sv*dis_z/dis_xyz
 
                 dif_uvw = dif1_uvw - dif2_uvw                     ! difference on velocity(vector)
                 overlap = MAX((dis_dd-abs(dis_xyz)),0.0d0)
+                ! y/z damping terms used dis_x; no effect on results while
+                ! e_col = 1 (theta_col = 0)
                 collision_x = -k_n * overlap * dis_x/dis_xyz &
-                              - theta_col * dif_uvw * dis_x/dis_xyz
+                     - theta_col * dif_uvw * dis_x/dis_xyz
                 collision_y = -k_n * overlap * dis_y/dis_xyz &
-                              - theta_col * dif_uvw * dis_x/dis_xyz
+                     - theta_col * dif_uvw * dis_y/dis_xyz
                 collision_z = -k_n * overlap * dis_z/dis_xyz &
-                              - theta_col * dif_uvw * dis_x/dis_xyz
+                     - theta_col * dif_uvw * dis_z/dis_xyz
 
                 !---------------------- Particle rotation ----------------------------------------
 
                 collision_t = -0.1_dp*sqrt(collision_x**2+ &
-                             collision_y**2+collision_z**2)   !  uf*abs(Fcoln)
+                     collision_y**2+collision_z**2)   !  uf*abs(Fcoln)
 
                 vector_x = (up_sv-upg_sv)*(1-dis_x**2/dis_xyz**2)
                 vector_y = (vp_sv-vpg_sv)*(1-dis_y**2/dis_xyz**2)
                 vector_z = (wp_sv-wpg_sv)*(1-dis_z**2/dis_xyz**2)
 
                 collision_tx = collision_t*vector_x/(sqrt(vector_x**2+ &
-                               vector_y**2+vector_z**2)+1d-12)
+                     vector_y**2+vector_z**2)+1d-12)
                 collision_ty = collision_t*vector_y/(sqrt(vector_x**2+ &
-                               vector_y**2+vector_z**2)+1d-12)
+                     vector_y**2+vector_z**2)+1d-12)
                 collision_tz = collision_t*vector_z/(sqrt(vector_x**2+ &
-                               vector_y**2+vector_z**2)+1d-12)
+                     vector_y**2+vector_z**2)+1d-12)
 
                 ! --------------------------------------------------------------------------------
                 ! breakdown collision force
@@ -173,8 +180,9 @@ contains
   !######################################################################!
   subroutine collision_walls(l,rhop_loc,yp_loc,zp_loc,dp_loc,&
        up_pt,vp_pt,wp_pt,k_n,yst,yen,zst,zen,bc_s,bc_n,bc_b,bc_t,dt)   !
-  !     Calculates collisions with walls and boundaries                  !
-  !######################################################################!
+    !     Calculates collisions with walls and boundaries                  !
+    !######################################################################!
+    !$omp declare target
     integer,intent(in) :: l
     real(dp) :: fcol_n,fcol_t,mu_f
     real(dp) :: lambda_w,lambda_u,lambda_v
@@ -203,7 +211,7 @@ contains
     e_col=1.0d0
     mp=rhop_loc(l)*(4.0_dp/3.0_dp)*3.1416_dp*(0.5_dp*dp_loc(l))**3
     theta_col=-2*log(e_col)*(mp*k_n)**0.5_dp/ &
-               (3.1416_dp**2.0_dp+(log(e_col))**2.0_dp)
+         (3.1416_dp**2.0_dp+(log(e_col))**2.0_dp)
 
     ! ----------------------- collisions with bottom wall ----------------------------------
     if (zp_loc(l)<lambda_w+0.5_dp*dp_loc(l)) then
